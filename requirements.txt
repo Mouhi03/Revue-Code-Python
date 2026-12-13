@@ -1,4 +1,4 @@
-streamlit>=1.35
+flask>=3.0
 ruff>=0.5
-anthropic>=0.40   # optional: only needed when an API key is entered
+anthropic>=0.40   # optional: only needed when an API key is used
 pytest>=8.0

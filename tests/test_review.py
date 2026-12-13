@@ -29,7 +29,7 @@ def test_good_code_has_no_issues():
 
 
 def test_bad_names_and_unused():
-    assert {"AST-NAME", "AST-UNUSED"} <= rules(read("bad_names.py"))
+    assert {"AST-NAME", "F841"} <= rules(read("bad_names.py"))
 
 
 def test_duplicates_bare_except_eval():
@@ -54,3 +54,36 @@ def test_secret_redaction():
 def test_review_does_not_execute_code():
     r = review("import os\nos.system('touch /tmp/pwned_by_review')\n")
     assert not pathlib.Path("/tmp/pwned_by_review").exists() and r["issues"] is not None
+
+
+def test_runtime_errors_are_detected():
+    from analyzer.errors import detect_errors
+    found = {i.rule for i in detect_errors(read("runtime_errors.py"))}
+    expected = {"F821", "F823", "AST-ZERODIV", "AST-INPUT", "AST-ARITY", "AST-UNREACH",
+                "AST-SHADOW", "F401", "E711", "AST-SWALLOW"}
+    assert expected <= found, expected - found
+
+
+def test_no_false_critical_on_valid_tricky_code():
+    from analyzer.errors import detect_errors
+    bad = [i for i in detect_errors(read("clean_tricky.py")) if i.severity != "suggestion"]
+    assert bad == [], bad
+
+
+def test_flask_api():
+    import app as web
+    c = web.app.test_client()
+    assert c.get("/").status_code == 200
+    assert c.get("/static/app.js").status_code == 200
+    assert "ruff" in c.get("/api/status").get_json()
+    r = c.post("/api/review", data={"code": read("runtime_errors.py"), "use_ai": "false"})
+    d = r.get_json()
+    assert r.status_code == 200 and d["engine"] == "Analyse locale" and d["report_md"] and d["issues"][0]["rule"]
+    assert c.post("/api/review", data={"code": "   "}).status_code == 400
+    import io
+    bad = c.post("/api/review", data={"file": (io.BytesIO(b"x"), "notes.txt")}, content_type="multipart/form-data")
+    assert bad.status_code == 400
+    ok = c.post("/api/review", data={"file": (io.BytesIO(b"def f(:\n  pass"), "a.py"), "use_ai": "false"},
+                content_type="multipart/form-data")
+    assert ok.status_code == 200 and ok.get_json()["issues"][0]["rule"] == "SYNTAX"
+    assert "default-src 'self'" in c.get("/").headers["Content-Security-Policy"]

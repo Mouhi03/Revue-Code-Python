@@ -65,7 +65,7 @@ def analyze_metrics(code: str):
                         loads.add(s.id)
             for var, ln in stores.items():
                 if var not in loads and not var.startswith("_"):
-                    add("avertissement", ln, "AST-UNUSED", f"Variable '{var}' assignée mais jamais utilisée.")
+                    add("avertissement", ln, "F841", f"Variable '{var}' assignée mais jamais utilisée.")
             for a in node.args.args:
                 if a.arg in ("l", "O", "I") and a.arg not in named:
                     named.add(a.arg)

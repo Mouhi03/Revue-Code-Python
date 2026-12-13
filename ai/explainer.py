@@ -1,69 +1,12 @@
-"""Explanations and recommendations.
-
-Three engines, picked from what the user configured:
-  - Claude : an Anthropic API key was typed in the app (or ANTHROPIC_API_KEY is set).
-  - Ollama : no key -> a model served locally by Ollama; the code never leaves the machine.
-  - Static : neither is usable -> AST-based explanations, so the app always works offline.
-"""
+"""Explanations and recommendations. Uses Claude if ANTHROPIC_API_KEY is set,
+otherwise a local AST-based fallback so the app always works offline."""
 import ast
-import http.client
 import json
 import os
-import urllib.error
-import urllib.request
-from dataclasses import dataclass, field
-from urllib.parse import urlparse
 
 from .prompts import SYSTEM_PROMPT, build_user_prompt
 
-DEFAULT_CLAUDE_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")
-DEFAULT_OLLAMA_MODEL = os.getenv("OLLAMA_MODEL", "llama3.1")
-DEFAULT_OLLAMA_HOST = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-OLLAMA_TIMEOUT = float(os.getenv("OLLAMA_TIMEOUT", "180"))  # local models can be slow
-CLAUDE_TIMEOUT = 120.0
-
-_NETWORK_ERRORS = (OSError, ValueError, http.client.HTTPException)
-
-
-class EngineError(Exception):
-    """An AI engine failed. The message is written for the end user."""
-
-
-@dataclass(frozen=True)
-class Engine:
-    kind: str                                        # "claude" | "ollama"
-    model: str
-    api_key: str = field(default="", repr=False)     # kept out of logs and tracebacks
-    host: str = DEFAULT_OLLAMA_HOST
-
-    @property
-    def is_local(self) -> bool:
-        return self.kind == "ollama"
-
-    @property
-    def label(self) -> str:
-        return f"{'Ollama' if self.is_local else 'Claude'} ({self.model})"
-
-
-def normalize_host(host: str) -> str:
-    """Accept '127.0.0.1:11434' (Ollama's own convention) and refuse non-HTTP schemes."""
-    host = (host or "").strip() or DEFAULT_OLLAMA_HOST
-    if "://" not in host:
-        host = "http://" + host
-    if urlparse(host).scheme not in ("http", "https"):
-        raise ValueError("L'adresse d'Ollama doit commencer par http:// ou https://")
-    return host.rstrip("/")
-
-
-def resolve_engine(api_key: str = "", ollama_model: str | None = None,
-                   ollama_host: str | None = None, claude_model: str | None = None) -> Engine:
-    """A key (typed or in ANTHROPIC_API_KEY) selects Claude; an empty one selects Ollama."""
-    key = (api_key or os.getenv("ANTHROPIC_API_KEY", "")).strip()
-    if key:
-        return Engine("claude", claude_model or DEFAULT_CLAUDE_MODEL, api_key=key)
-    return Engine("ollama", ollama_model or DEFAULT_OLLAMA_MODEL,
-                  host=normalize_host(ollama_host or DEFAULT_OLLAMA_HOST))
-
+DEFAULT_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")
 
 RULE_HELP = {
     "AST-LONG": ("Une longue fonction fait trop de choses à la fois.", "Découpez-la en petites fonctions : plus lisible et testable."),
@@ -76,6 +19,24 @@ RULE_HELP = {
     "AST-MUTDEF": ("La valeur par défaut mutable est partagée entre tous les appels.", "Utilisez None puis créez la liste dans la fonction."),
     "AST-BARE": ("'except:' attrape aussi KeyboardInterrupt et masque les vrais bugs.", "Précisez le type d'exception attendu."),
     "AST-EVAL": ("eval/exec exécutent du texte comme du code : faille de sécurité.", "Utilisez ast.literal_eval ou une logique explicite."),
+    "F821": ("Python ne connaît pas ce nom : le programme s'arrêtera avec une NameError.", "Corrigez la faute de frappe ou définissez/importez le nom."),
+    "F823": ("La variable est lue ou modifiée avant d'avoir une valeur locale.", "Initialisez-la avant, passez-la en paramètre ou déclarez 'global'."),
+    "F811": ("La seconde définition remplace silencieusement la première.", "Renommez ou supprimez l'une des deux."),
+    "F632": ("'is' compare l'identité des objets, pas leur valeur.", "Utilisez '==' pour comparer des valeurs."),
+    "E711": ("== None peut être trompeur avec certains objets.", "Utilisez 'is None'."),
+    "E712": ("Comparer à True/False est redondant.", "Utilisez directement la condition."),
+    "F706": ("'return' n'a de sens que dans une fonction.", "Placez-le dans une fonction."),
+    "F701": ("'break'/'continue' n'ont de sens que dans une boucle.", "Placez-le dans une boucle."),
+    "F541": ("Un f-string sans expression est inutile.", "Retirez le 'f'."),
+    "AST-ZERODIV": ("Diviser par zéro lève ZeroDivisionError.", "Utilisez un diviseur valide ou testez-le avant."),
+    "AST-TYPEERR": ("On ne peut pas additionner str et nombre.", "Convertissez avec str() ou utilisez un f-string."),
+    "AST-INPUT": ("input() renvoie toujours du texte.", "Convertissez avec int()/float() avant de calculer ou comparer."),
+    "AST-ARITY": ("Le nombre d'arguments ne correspond pas à la définition de la fonction.", "Alignez l'appel sur la signature."),
+    "AST-UNREACH": ("Ce code ne sera jamais exécuté.", "Supprimez-le ou corrigez la logique."),
+    "AST-INFLOOP": ("Sans condition de sortie, le programme ne s'arrête jamais.", "Ajoutez un break ou une condition d'arrêt."),
+    "AST-SHADOW": ("Le nom remplace une fonction native : elle devient inutilisable dans cette portée.", "Choisissez un autre nom (ex. valeurs au lieu de list)."),
+    "AST-SWALLOW": ("Ignorer une exception cache les bugs.", "Journalisez l'erreur ou traitez-la explicitement."),
+    "AST-RANGELEN": ("range(len(x)) est verbeux et source d'erreurs d'indices.", "Utilisez 'for item in x' ou enumerate()."),
     "F401": ("Un import inutilisé alourdit le fichier.", "Supprimez-le."),
     "F841": ("Variable locale assignée mais jamais lue.", "Supprimez-la ou utilisez-la."),
 }
@@ -107,7 +68,7 @@ def local_explain(code: str, level: str) -> dict:
         from analyzer.metrics import _complexity
         parts.append("\n**Complexité cyclomatique :** " +
                      ", ".join(f"{f.name}={_complexity(f)}" for f in funcs) if funcs else "")
-    parts.append("\n*(Analyse statique sans IA. Saisissez une clé API ou démarrez Ollama pour une explication plus riche.)*")
+    parts.append("\n*(Explication générée localement, sans IA. Ajoutez une clé API pour une explication plus riche.)*")
     return {"summary": summary, "explanation": "\n".join(parts)}
 
 
@@ -121,110 +82,45 @@ def local_recommendations(issues) -> list:
     return recs
 
 
-def _as_text(value) -> str:
-    """Small local models sometimes answer with a list or a dict instead of a string."""
-    if value is None:
-        return ""
-    if isinstance(value, list):
-        return "\n".join(f"- {_as_text(v)}" for v in value)
-    if isinstance(value, dict):
-        return "\n".join(f"**{k}** : {_as_text(v)}" for k, v in value.items())
-    return str(value)
+import urllib.request
+
+OLLAMA_HOST = "http://localhost:11434"
+OLLAMA_DEFAULT_MODEL = "llama3.2"
 
 
-def _clean_recommendations(items) -> list:
-    out = []
-    for it in items if isinstance(items, list) else []:
-        if isinstance(it, dict):
-            out.append({"line": it.get("line"), "severity": it.get("severity", "suggestion"),
-                        "problem": _as_text(it.get("problem")) or "Point à examiner",
-                        "reason": _as_text(it.get("reason")), "benefit": _as_text(it.get("benefit")),
-                        "caution": _as_text(it.get("caution"))})
-    return out
-
-
-def _parse_reply(text: str) -> dict:
-    text = (text or "").strip()
+def _parse(text: str) -> dict:
+    text = text.strip()
     if text.startswith("```"):
         text = text.strip("`").removeprefix("json").strip()
-    try:
-        data = json.loads(text)
-    except json.JSONDecodeError as exc:
-        raise EngineError("la réponse n'est pas un JSON valide") from exc
-    if not isinstance(data, dict):
-        raise EngineError("la réponse n'a pas le format attendu")
+    data = json.loads(text)
     for key in ("summary", "explanation", "recommendations"):
         if key not in data:
-            raise EngineError(f"réponse incomplète : « {key} » manquant")
-    data["summary"] = _as_text(data["summary"])
-    data["explanation"] = _as_text(data["explanation"])
-    data["recommendations"] = _clean_recommendations(data["recommendations"])
-    data["changes"] = _as_text(data.get("changes"))
-    improved = data.get("improved_code")
-    data["improved_code"] = improved if isinstance(improved, str) and improved.strip() else None
+            raise ValueError(f"Réponse IA incomplète : '{key}' manquant")
     return data
 
 
-def claude_explain(code: str, issues, level: str, api_key: str, model: str = DEFAULT_CLAUDE_MODEL) -> dict:
+def llm_explain(code, issues, level, api_key, model=DEFAULT_MODEL) -> dict:
+    import anthropic  # optional dependency, imported lazily
+    client = anthropic.Anthropic(api_key=api_key)
+    msg = client.messages.create(model=model, max_tokens=4000, system=SYSTEM_PROMPT,
+                                 messages=[{"role": "user", "content": build_user_prompt(code, issues, level)}])
+    return _parse("".join(b.text for b in msg.content if b.type == "text"))
+
+
+def ollama_models(host=OLLAMA_HOST):
+    """Installed Ollama models, or None if the server is unreachable."""
     try:
-        import anthropic  # imported lazily: optional dependency
-    except ImportError as exc:
-        raise EngineError("le paquet « anthropic » n'est pas installé (pip install anthropic)") from exc
-    client = anthropic.Anthropic(api_key=api_key, timeout=CLAUDE_TIMEOUT)
-    try:
-        msg = client.messages.create(model=model, max_tokens=4000, system=SYSTEM_PROMPT,
-                                     messages=[{"role": "user", "content": build_user_prompt(code, issues, level)}])
-    except (anthropic.AuthenticationError, anthropic.PermissionDeniedError) as exc:
-        raise EngineError("clé API refusée par Anthropic, vérifiez qu'elle est correcte et active") from exc
-    except anthropic.NotFoundError as exc:
-        raise EngineError(f"modèle « {model} » introuvable pour cette clé") from exc
-    except anthropic.RateLimitError as exc:
-        raise EngineError("limite de requêtes atteinte, réessayez dans un instant") from exc
-    except anthropic.APIConnectionError as exc:
-        raise EngineError("connexion à l'API Anthropic impossible") from exc
-    except anthropic.APIStatusError as exc:
-        raise EngineError(f"erreur de l'API Anthropic (HTTP {exc.status_code})") from exc
-    return _parse_reply("".join(b.text for b in msg.content if b.type == "text"))
-
-
-def _ollama_call(host: str, path: str, payload: dict | None = None, timeout: float = 5.0) -> dict:
-    req = urllib.request.Request(
-        normalize_host(host) + path, method="POST" if payload is not None else "GET",
-        data=json.dumps(payload).encode("utf-8") if payload is not None else None,
-        headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as resp:  # scheme restricted to http(s) above
-        return json.loads(resp.read().decode("utf-8"))
-
-
-def ollama_models(host: str = DEFAULT_OLLAMA_HOST, timeout: float = 2.0):
-    """Names of the installed models, or None if the Ollama server cannot be reached."""
-    try:
-        data = _ollama_call(host, "/api/tags", timeout=timeout)
-    except _NETWORK_ERRORS:
+        with urllib.request.urlopen(host.rstrip("/") + "/api/tags", timeout=2) as r:
+            return [m["name"] for m in json.load(r).get("models", [])]
+    except Exception:
         return None
-    return sorted(m["name"] for m in data.get("models", []) if m.get("name"))
 
 
-def ollama_explain(code: str, issues, level: str, model: str = DEFAULT_OLLAMA_MODEL,
-                   host: str = DEFAULT_OLLAMA_HOST) -> dict:
-    payload = {"model": model, "stream": False, "format": "json",
+def ollama_explain(code, issues, level, model=OLLAMA_DEFAULT_MODEL, host=OLLAMA_HOST) -> dict:
+    payload = {"model": model, "stream": False, "format": "json", "options": {"temperature": 0.2},
                "messages": [{"role": "system", "content": SYSTEM_PROMPT},
-                            {"role": "user", "content": build_user_prompt(code, issues, level)}],
-               "options": {"temperature": 0.2, "num_ctx": 8192}}
-    try:
-        reply = _ollama_call(host, "/api/chat", payload, timeout=OLLAMA_TIMEOUT)
-    except urllib.error.HTTPError as exc:
-        if exc.code == 404:
-            raise EngineError(f"modèle « {model} » absent, installez-le avec « ollama pull {model} »") from exc
-        raise EngineError(f"Ollama a répondu par une erreur HTTP {exc.code}") from exc
-    except TimeoutError as exc:
-        raise EngineError("délai dépassé, essayez un modèle plus léger ou un code plus court") from exc
-    except _NETWORK_ERRORS as exc:
-        raise EngineError(f"Ollama est injoignable à {host}, démarrez-le avec « ollama serve »") from exc
-    return _parse_reply((reply.get("message") or {}).get("content", ""))
-
-
-def explain(code: str, issues, level: str, engine: Engine) -> dict:
-    if engine.is_local:
-        return ollama_explain(code, issues, level, engine.model, engine.host)
-    return claude_explain(code, issues, level, engine.api_key, engine.model)
+                            {"role": "user", "content": build_user_prompt(code, issues, level)}]}
+    req = urllib.request.Request(host.rstrip("/") + "/api/chat", json.dumps(payload).encode(),
+                                 {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return _parse(json.load(r)["message"]["content"])
