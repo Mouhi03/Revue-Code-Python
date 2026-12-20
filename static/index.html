@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>PyMentor - Revue de code Python</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<div class="app">
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">Py</div>
+      <div><div class="brand-name">PyMentor</div><div class="brand-sub">Revue de code Python assistée par IA</div></div>
+    </div>
+
+    <section class="side-block">
+      <h3>Niveau d'explication</h3>
+      <div class="segmented" id="level">
+        <label><input type="radio" name="level" value="Débutant" checked><span>Débutant</span></label>
+        <label><input type="radio" name="level" value="Intermédiaire"><span>Intermédiaire</span></label>
+        <label><input type="radio" name="level" value="Expérimenté"><span>Expérimenté</span></label>
+      </div>
+    </section>
+
+    <section class="side-block">
+      <h3>Moteur IA</h3>
+      <label class="switch-row"><span>Activer l'IA</span>
+        <span class="switch"><input type="checkbox" id="use-ai" checked><span class="track"></span></span>
+      </label>
+      <label class="field" for="provider">Fournisseur</label>
+      <select id="provider">
+        <option value="auto">Détection automatique (selon la clé)</option>
+        <option value="ollama">Ollama (local, sans clé)</option>
+        <option value="anthropic">Anthropic (Claude)</option>
+        <option value="openai">OpenAI (ChatGPT)</option>
+        <option value="gemini">Google Gemini</option>
+        <option value="xai">xAI (Grok)</option>
+        <option value="groq">Groq</option>
+        <option value="mistral">Mistral</option>
+        <option value="deepseek">DeepSeek</option>
+        <option value="openrouter">OpenRouter (tous les modèles)</option>
+        <option value="custom">Personnalisé (compatible OpenAI)</option>
+      </select>
+
+      <div id="cloud-box">
+        <label class="field" for="api-key">Clé API</label>
+        <input type="password" id="api-key" placeholder="Collez n'importe quelle clé API" autocomplete="off" spellcheck="false">
+        <p class="hint" id="key-hint">Laissez vide pour utiliser Ollama en local.</p>
+        <div id="base-url-row" hidden>
+          <label class="field" for="base-url">URL de base (API compatible OpenAI)</label>
+          <input type="text" id="base-url" placeholder="http://localhost:1234/v1" spellcheck="false">
+        </div>
+        <label class="field" for="model">Modèle</label>
+        <input type="text" id="model" list="model-list" placeholder="modèle par défaut" autocomplete="off" spellcheck="false">
+        <datalist id="model-list"></datalist>
+        <button type="button" class="btn small" id="load-models">Charger les modèles de ma clé</button>
+      </div>
+
+      <div id="ollama-box">
+        <label class="field" for="ollama-host">Adresse Ollama</label>
+        <input type="text" id="ollama-host" value="http://localhost:11434" spellcheck="false">
+        <label class="field" for="ollama-model">Modèle Ollama</label>
+        <select id="ollama-model"><option value="llama3.2">llama3.2</option></select>
+      </div>
+      <div class="status" id="engine-status"></div>
+      <div class="status warn" id="ruff-status" hidden>Ruff n'est pas installé : <code>pip install ruff</code></div>
+    </section>
+
+    <p class="disclaimer">Cet outil ne garantit pas l'absence d'erreurs et ne remplace pas la revue d'un développeur expérimenté. Le code soumis est analysé, jamais exécuté.</p>
+  </aside>
+
+  <main class="main">
+    <header class="hero">
+      <h1>Comprenez, corrigez et améliorez votre code</h1>
+      <p>Analyse statique (ast, Ruff) combinée à l'intelligence artificielle : explications claires, problèmes détectés et recommandations justifiées.</p>
+    </header>
+
+    <section class="card">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-input-tab="text" role="tab">Saisir du code</button>
+        <button class="tab" data-input-tab="file" role="tab">Importer un fichier .py</button>
+      </div>
+
+      <div id="pane-text">
+        <textarea id="code" spellcheck="false" placeholder="Collez ou écrivez votre code Python ici..."></textarea>
+      </div>
+      <div id="pane-file" hidden>
+        <label class="drop" id="drop" for="file">
+          <input type="file" id="file" accept=".py" hidden>
+          <strong>Déposez un fichier .py ici</strong>
+          <span>ou cliquez pour parcourir (max 300 Ko, UTF-8)</span>
+        </label>
+        <div class="file-chip" id="file-chip" hidden>
+          <span id="file-name"></span><button type="button" id="file-clear" class="link">Retirer</button>
+        </div>
+      </div>
+
+      <div class="actions">
+        <button class="btn primary" id="analyze">Analyser le code</button>
+        <button class="btn" id="sample" type="button">Charger un exemple</button>
+        <button class="btn ghost" id="clear" type="button">Effacer</button>
+        <span class="counter" id="counter"></span>
+      </div>
+    </section>
+
+    <div class="alert error" id="error" hidden></div>
+    <div class="loading" id="loading" hidden><div class="spinner"></div><span id="loading-text">Analyse en cours...</span></div>
+    <section id="results" hidden></section>
+    <footer class="footer">PyMentor - EMSI 5IASD - Projet : assistant intelligent de revue de code Python</footer>
+  </main>
+</div>
+<script src="/static/app.js"></script>
+</body>
+</html>
