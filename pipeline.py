@@ -1,25 +1,37 @@
+<<<<<<< HEAD
 """Orchestration: syntax (all errors) -> static analysis -> AI bug hunt -> explanations -> verified improved code."""
 import ast
 import re
 from collections import Counter
 
 from ai import explainer, providers
+=======
+"""Orchestration: syntax -> static analysis -> explanations -> verified improved code."""
+from ai import explainer
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
 from analyzer.errors import detect_errors
 from analyzer.linter import ruff_fix, run_ruff
 from analyzer.metrics import analyze_metrics, compute_score
 from analyzer.models import Issue
 from analyzer.security import redact_secrets
+<<<<<<< HEAD
 from analyzer.syntax_checker import check_compile, check_syntax, collect_syntax_errors
 
 _ORDER = {"critique": 0, "avertissement": 1, "suggestion": 2}
 # rules whose message names a variable/import: unreliable when that name appears on a neutralised line
 _NAME_RULES = {"F821", "F823", "F401", "F841"}
+=======
+from analyzer.syntax_checker import check_syntax
+
+_ORDER = {"critique": 0, "avertissement": 1, "suggestion": 2}
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
 
 
 def _critical_count(code):
     return sum(i.severity == "critique" for i in run_ruff(code))
 
 
+<<<<<<< HEAD
 def _static_issues(recovered, neutral, original_lines):
     """Static analysis of the (possibly repaired) code, without artefacts of the repair."""
     try:
@@ -90,10 +102,19 @@ def review(code: str, level: str = "Débutant", use_ai: bool = True, api_key: st
     code = code.replace("\r\n", "\n")
     res = {"issues": [], "recommendations": [], "summary": "", "explanation": "", "improved_code": None,
            "improved_ok": False, "ai_used": False, "cloud": False, "engine": "Analyse locale", "notes": []}
+=======
+def review(code: str, level: str = "Débutant", use_ai: bool = True, api_key: str = "",
+           ollama_model: str = explainer.OLLAMA_DEFAULT_MODEL, ollama_host: str = explainer.OLLAMA_HOST) -> dict:
+    """api_key set -> Claude; empty -> local Ollama; both unavailable -> local AST mode."""
+    code = code.replace("\r\n", "\n")
+    res = {"issues": [], "recommendations": [], "summary": "", "explanation": "",
+           "improved_code": None, "improved_ok": False, "ai_used": False, "engine": "Analyse locale", "notes": []}
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
     if not code.strip():
         res["error"] = "Le code est vide."
         return res
 
+<<<<<<< HEAD
     # 1. every syntax error, then analyse the rest of the file anyway
     syn, recovered, neutral = collect_syntax_errors(code)
     if not syn:
@@ -134,10 +155,28 @@ def review(code: str, level: str = "Débutant", use_ai: bool = True, api_key: st
             res["notes"].append(f"Moteur IA indisponible ({type(exc).__name__}) : analyse locale utilisée.")
             res["engine"], res["cloud"] = "Analyse locale", False
 
+=======
+    err = check_syntax(code)
+    if err:
+        res["issues"] = [Issue("critique", err[0], "SYNTAX", f"Erreur de syntaxe : {err[1]}", "ast")]
+        res["summary"] = "Le code contient une erreur de syntaxe : l'analyse détaillée est impossible."
+        res["recommendations"] = explainer.local_recommendations(res["issues"])
+        res["recommendations"][0].update(reason="Python ne peut pas lire le fichier tant que la syntaxe est invalide.",
+                                         benefit="Une fois corrigée, l'analyse complète sera disponible.")
+        res["score"], res["grade"] = compute_score(res["issues"])
+        return res
+
+    seen, issues = set(), []
+    for i in detect_errors(code) + analyze_metrics(code) + run_ruff(code):
+        if (i.line, i.rule) not in seen:
+            seen.add((i.line, i.rule))
+            issues.append(i)
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
     issues.sort(key=lambda i: (_ORDER[i.severity], i.line))
     res["issues"] = issues
     res["score"], res["grade"] = compute_score(issues)
 
+<<<<<<< HEAD
     if data is None:
         try:
             data = explainer.local_explain(code, level)
@@ -152,6 +191,34 @@ def review(code: str, level: str = "Débutant", use_ai: bool = True, api_key: st
 
     improved = data.get("improved_code")
     if isinstance(improved, str) and improved.strip() and improved.strip() != code.strip():
+=======
+    data = None
+    if use_ai:
+        safe = redact_secrets(code)
+        try:
+            if api_key.strip():
+                data = explainer.llm_explain(safe, issues, level, api_key.strip())
+                res["engine"] = "Claude (API)"
+            elif explainer.ollama_models(ollama_host) is not None:
+                data = explainer.ollama_explain(safe, issues, level, ollama_model, ollama_host)
+                res["engine"] = f"Ollama ({ollama_model})"
+            else:
+                res["notes"].append("Aucune clé API et Ollama est injoignable : analyse locale utilisée.")
+            res["ai_used"] = data is not None
+        except Exception as exc:  # network, JSON, quota, missing model...
+            res["notes"].append(f"Moteur IA indisponible ({type(exc).__name__}) : analyse locale utilisée.")
+            data = None
+    if data is None:
+        data = explainer.local_explain(code, level)
+        data["recommendations"] = explainer.local_recommendations(issues)
+        data["improved_code"] = ruff_fix(code)
+        data["changes"] = "Corrections automatiques sûres appliquées par Ruff."
+    res.update({k: data.get(k) or res[k] for k in ("summary", "explanation", "recommendations", "changes")
+                if k in data})
+
+    improved = data.get("improved_code")
+    if improved and improved.strip() != code.strip():
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
         res["improved_code"] = improved
         res["improved_ok"] = check_syntax(improved) is None and _critical_count(improved) <= _critical_count(code)
     return res

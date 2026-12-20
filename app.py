@@ -6,8 +6,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 
 REQUIRED = ["service.py", "pipeline.py", "analyzer/errors.py", "analyzer/metrics.py", "analyzer/linter.py",
+<<<<<<< HEAD
             "analyzer/security.py", "analyzer/syntax_checker.py", "analyzer/models.py", "analyzer/extra.py",
             "ai/explainer.py", "ai/providers.py", "ai/prompts.py", "report/builder.py", "static/index.html", "static/app.js", "static/style.css"]
+=======
+            "analyzer/security.py", "analyzer/syntax_checker.py", "analyzer/models.py", "ai/explainer.py",
+            "ai/prompts.py", "report/builder.py", "static/index.html", "static/app.js", "static/style.css"]
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
 _missing = [f for f in REQUIRED if not os.path.exists(os.path.join(HERE, f))]
 if _missing:
     sys.exit("Fichiers manquants dans " + HERE + " :\n  - " + "\n  - ".join(_missing) +
@@ -45,11 +50,14 @@ def ollama_models():
     return jsonify(service.list_models(request.args.get("host", "")))
 
 
+<<<<<<< HEAD
 @app.post("/api/models")
 def provider_models():
     return jsonify(service.list_provider_models(request.form))
 
 
+=======
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
 @app.post("/api/review")
 def api_review():
     f = request.files.get("file")

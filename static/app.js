@@ -74,6 +74,7 @@ $("#clear").addEventListener("click", () => {
 /* ---------- engine settings ---------- */
 function level() { return document.querySelector('input[name="level"]:checked').value; }
 
+<<<<<<< HEAD
 const KEY_PREFIXES = [["sk-ant-", "anthropic"], ["sk-or-", "openrouter"], ["xai-", "xai"], ["gsk_", "groq"], ["AIza", "gemini"], ["sk-", "openai"]];
 const detectProvider = (k) => (KEY_PREFIXES.find(([p]) => k.startsWith(p)) || [])[1] || "";
 state.providers = {};
@@ -120,10 +121,21 @@ async function refreshEngine() {
     st.textContent = `Moteur : ${name}. Le code est envoyé à ce service externe ; les secrets détectés sont masqués.`;
     return;
   }
+=======
+async function refreshEngine() {
+  const useAI = $("#use-ai").checked, key = $("#api-key").value.trim();
+  const box = $("#ollama-box"), st = $("#engine-status");
+  $("#api-key").disabled = !useAI;
+  box.hidden = !useAI || !!key;
+  st.className = "status";
+  if (!useAI) { st.textContent = "Analyse statique uniquement (ast + Ruff), sans IA."; return; }
+  if (key) { st.textContent = "Moteur : Claude (API). Le code est envoyé à un service externe ; les secrets détectés sont masqués."; return; }
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
   st.textContent = "Recherche d'Ollama...";
   try {
     const r = await fetch(`/api/ollama/models?host=${encodeURIComponent($("#ollama-host").value)}`);
     const d = await r.json();
+<<<<<<< HEAD
     const osel = $("#ollama-model"), prev = osel.value;
     if (d.reachable && d.models.length) {
       osel.innerHTML = d.models.map((m) => `<option>${esc(m)}</option>`).join("");
@@ -162,6 +174,21 @@ $("#provider").addEventListener("input", () => {
 $("#model").addEventListener("input", saveSettings);
 $("#base-url").addEventListener("input", saveSettings);
 $("#load-models").addEventListener("click", loadModels);
+=======
+    const sel = $("#ollama-model"), prev = sel.value;
+    if (d.reachable && d.models.length) {
+      sel.innerHTML = d.models.map((m) => `<option>${esc(m)}</option>`).join("");
+      if (d.models.includes(prev)) sel.value = prev;
+      st.textContent = "Clé vide : Ollama local détecté. Le code reste sur votre machine.";
+    } else if (d.reachable) {
+      st.className = "status warn"; st.textContent = "Ollama tourne mais aucun modèle n'est installé : ollama pull llama3.2";
+    } else {
+      st.className = "status warn"; st.textContent = "Clé vide et Ollama injoignable : analyse locale sans IA. Lancez : ollama serve";
+    }
+  } catch { st.className = "status err"; st.textContent = "Impossible de contacter le serveur PyMentor."; }
+}
+["use-ai", "api-key"].forEach((id) => $("#" + id).addEventListener("input", refreshEngine));
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
 $("#ollama-host").addEventListener("input", () => { clearTimeout(state.modelsTimer); state.modelsTimer = setTimeout(refreshEngine, 500); });
 
 /* ---------- analysis ---------- */
@@ -172,9 +199,12 @@ async function analyze() {
   fd.append("level", level());
   fd.append("use_ai", $("#use-ai").checked ? "true" : "false");
   fd.append("api_key", $("#api-key").value.trim());
+<<<<<<< HEAD
   fd.append("provider", $("#provider").value);
   fd.append("model", $("#model").value.trim());
   fd.append("base_url", $("#base-url").value.trim());
+=======
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
   fd.append("ollama_host", $("#ollama-host").value);
   fd.append("ollama_model", $("#ollama-model").value);
 
@@ -273,8 +303,12 @@ $("#results").addEventListener("click", (e) => {
 });
 
 /* ---------- init ---------- */
+<<<<<<< HEAD
 loadSettings();
 fetch("/api/status").then((r) => r.json()).then((s) => {
   $("#ruff-status").hidden = s.ruff; state.providers = s.providers || {}; refreshEngine();
 }).catch(() => {});
+=======
+fetch("/api/status").then((r) => r.json()).then((s) => { $("#ruff-status").hidden = s.ruff; }).catch(() => {});
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
 refreshEngine();

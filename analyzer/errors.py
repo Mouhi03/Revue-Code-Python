@@ -4,11 +4,18 @@ import ast
 import builtins
 import symtable
 
+<<<<<<< HEAD
 from . import extra
 from .models import Issue
 
 BUILTINS = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__builtins__", "__spec__",
                                  "__package__", "__loader__", "__path__", "__class__", "WindowsError"}
+=======
+from .models import Issue
+
+BUILTINS = set(dir(builtins)) | {"__file__", "__name__", "__doc__", "__builtins__", "__spec__",
+                                 "__package__", "__loader__", "__path__", "__class__"}
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
 FUNCS = (ast.FunctionDef, ast.AsyncFunctionDef)
 SCOPES = FUNCS + (ast.ClassDef, ast.Lambda)
 COMPS = (ast.ListComp, ast.SetComp, ast.DictComp, ast.GeneratorExp)
@@ -53,11 +60,16 @@ def _undefined_names(tree, code):
     for n in ast.walk(tree):
         if isinstance(n, SCOPES + COMPS):
             by_line.setdefault(n.lineno, []).append(n)
+<<<<<<< HEAD
     out = []
+=======
+    out, seen = [], set()
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
     for t in tables:
         roots = [tree] if t is top else by_line.get(t.get_lineno(), [])
         for s in t.get_symbols():
             name = s.get_name()
+<<<<<<< HEAD
             if not (s.is_referenced() and s.is_global() and name not in ok):
                 continue
             hits = sorted({n.lineno for r in roots for n in _scope_iter(r)
@@ -65,6 +77,20 @@ def _undefined_names(tree, code):
             for line in (hits or [t.get_lineno()])[:10]:
                 out.append(Issue("critique", line, "F821",
                                  f"Nom '{name}' non défini : NameError à l'exécution (faute de frappe, import ou définition manquants ?)."))
+=======
+            if not (s.is_referenced() and s.is_global() and name not in ok) or name in seen:
+                continue
+            seen.add(name)
+            line = t.get_lineno()
+            for r in roots:
+                hit = [n.lineno for n in _scope_iter(r)
+                       if isinstance(n, ast.Name) and n.id == name and isinstance(n.ctx, ast.Load)]
+                if hit:
+                    line = min(hit)
+                    break
+            out.append(Issue("critique", line, "F821",
+                             f"Nom '{name}' non défini : NameError à l'exécution (faute de frappe, import ou définition manquants ?)."))
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
     return out
 
 
@@ -219,7 +245,10 @@ def _control(tree, code):
                 visit(c, in_func, in_loop)
 
     visit(tree, False, False)
+<<<<<<< HEAD
     guarded = extra._guarded_loops(tree)
+=======
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
     for n in ast.walk(tree):
         for field in ("body", "orelse", "finalbody"):
             seq = getattr(n, field, None)
@@ -229,7 +258,11 @@ def _control(tree, code):
                         out.append(Issue("avertissement", seq[i + 1].lineno, "AST-UNREACH",
                                          "Code inatteignable : il suit un return/raise/break/continue."))
                         break
+<<<<<<< HEAD
         if isinstance(n, ast.While) and isinstance(n.test, ast.Constant) and n.test.value and n not in guarded:
+=======
+        if isinstance(n, ast.While) and isinstance(n.test, ast.Constant) and n.test.value:
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
             exits = False
             stack = list(n.body)
             while stack:
@@ -329,7 +362,11 @@ def _expressions(tree, code):
 def detect_errors(code: str):
     tree = ast.parse(code)
     issues = []
+<<<<<<< HEAD
     for check in (_undefined_names, _unbound, _arity, _control, _expressions, extra.check_all):
+=======
+    for check in (_undefined_names, _unbound, _arity, _control, _expressions):
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
         try:
             issues += check(tree, code)
         except Exception:  # a buggy check must never break the whole review

@@ -87,6 +87,7 @@ def test_flask_api():
                 content_type="multipart/form-data")
     assert ok.status_code == 200 and ok.get_json()["issues"][0]["rule"] == "SYNTAX"
     assert "default-src 'self'" in c.get("/").headers["Content-Security-Policy"]
+<<<<<<< HEAD
 
 
 def test_all_errors_are_reported_not_just_the_first():
@@ -120,3 +121,5 @@ def test_syntax_error_sample_still_reports_rest_of_file():
     r = review("def f(:\n    pass\nprint(undefined_name)\n", use_ai=False)
     rules = {i.rule for i in r["issues"]}
     assert {"SYNTAX", "F821"} <= rules
+=======
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8

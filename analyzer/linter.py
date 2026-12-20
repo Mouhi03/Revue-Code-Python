@@ -6,10 +6,15 @@ import sys
 
 from .models import Issue
 
+<<<<<<< HEAD
 _CRITICAL_PREFIXES = ("E9", "F82", "F63", "F7", "F5", "PLE")
 _WARNING_PREFIXES = ("F", "E", "B", "S", "PLW")
 _ARGS = ["--select", "E,F,W,B,SIM,C4,PLE,PLW,RUF,S", "--ignore", "E501,S101,S311,RUF001,RUF002,RUF003,RUF012",
          "--stdin-filename", "code.py"]
+=======
+_CRITICAL_PREFIXES = ("E9", "F82", "F63", "F7", "F5")
+_ARGS = ["--select", "E,F,W,B,SIM,C4", "--ignore", "E501", "--stdin-filename", "code.py"]
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
 
 
 def _ruff_cmd():
@@ -40,7 +45,11 @@ def run_ruff(code: str):
     for it in items:
         c = it.get("code") or "RUFF"
         sev = "critique" if c.startswith(_CRITICAL_PREFIXES) else (
+<<<<<<< HEAD
             "avertissement" if c.startswith(_WARNING_PREFIXES) else "suggestion")
+=======
+            "avertissement" if c[0] in "FEB" else "suggestion")
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
         issues.append(Issue(sev, it["location"]["row"], c, it["message"], "ruff"))
     return issues
 

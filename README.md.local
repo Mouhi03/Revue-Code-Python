@@ -1,0 +1,45 @@
+# PyMentor - Assistant intelligent de revue de code Python (Flask)
+
+```bash
+python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+python app.py            # then open http://127.0.0.1:5000
+pytest -q
+```
+
+## Moteur IA (barre latérale)
+
+Aucune dépendance supplémentaire : le client HTTP est intégré, il suffit de coller une clé.
+
+| Fournisseur | Clé reconnue automatiquement | Modèle par défaut (modifiable) |
+|---|---|---|
+| Anthropic (Claude) | `sk-ant-...` | claude-sonnet-5-5 |
+| OpenAI | `sk-...` | gpt-4o-mini |
+| Google Gemini | `AIza...` | gemini-2.5-flash |
+| xAI (Grok) | `xai-...` | grok-4 |
+| Groq | `gsk_...` | llama-3.3-70b-versatile |
+| OpenRouter | `sk-or-...` | openai/gpt-4o-mini |
+| Mistral, DeepSeek | choisir dans la liste | mistral-large-latest, deepseek-chat |
+| Personnalisé | URL de base + modèle | LM Studio, vLLM, Azure, tout serveur compatible OpenAI |
+
+- Champ **Modèle** libre : le bouton "Charger les modèles de ma clé" liste les modèles réellement disponibles
+  (les noms par défaut ci-dessus peuvent changer chez le fournisseur).
+- **Clé vide** : Ollama en local (`ollama pull llama3.2`, puis `ollama serve`).
+- Ni clé ni Ollama, ou erreur du service (clé refusée, quota...) : retour automatique à l'analyse locale ast + Ruff,
+  avec le message d'erreur affiché. Les résultats statiques ne sont jamais perdus.
+- La clé n'est jamais écrite sur disque : elle reste dans la session du navigateur (effacée à la fermeture de l'onglet)
+  et n'est envoyée qu'au fournisseur choisi. Les secrets détectés dans le code sont masqués avant l'envoi.
+
+## Détection des erreurs
+
+1. **Syntaxe** : toutes les erreurs de syntaxe sont listées (pas seulement la première). Chaque ligne fautive est
+   neutralisée sans décaler les numéros de ligne, puis le reste du fichier est analysé normalement.
+2. **Analyse statique** (sans exécuter le code) : noms non définis, variables utilisées avant affectation, appels avec
+   mauvais arguments, division par zéro, types incompatibles, IndexError/KeyError/AttributeError/ValueError évidents,
+   récursion sans fin, boucles infinies, méthodes sans `self`, résultats ignorés, plus les règles Ruff
+   (E, F, W, B, SIM, C4, PLE, PLW, RUF, S).
+3. **Relecture IA** (si un moteur est actif) : l'IA parcourt le code par blocs de ~150 lignes pour trouver les
+   problèmes que l'analyse statique ne voit pas ; ils sont ajoutés avec la source "relecture IA".
+4. **Chaque problème a sa recommandation** : celles de l'IA, complétées par des recommandations locales si l'IA en a oublié.
+
+Définissez `PORT` pour changer le port.

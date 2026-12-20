@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 """Syntax checking with error recovery: reports EVERY syntax error, not only the first one.
 
 ast.parse stops at the first SyntaxError. To keep analysing the rest of the file we neutralise the
@@ -43,6 +44,13 @@ def _translate(msg: str) -> str:
 
 def check_syntax(code: str):
     """None if valid, else (line, message) for the FIRST error. Parsing only, no execution."""
+=======
+import ast
+
+
+def check_syntax(code: str):
+    """None if valid, else (line, message). Parsing only, no execution."""
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
     try:
         ast.parse(code)
         return None
@@ -50,6 +58,7 @@ def check_syntax(code: str):
         return (err.lineno or 1, err.msg)
     except (ValueError, RecursionError) as err:
         return (1, str(err))
+<<<<<<< HEAD
 
 
 def check_compile(code: str):
@@ -222,3 +231,5 @@ def collect_syntax_errors(code: str, limit: int = 40):
     else:
         pass
     return errors, "\n".join(lines), neutral
+=======
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8

@@ -1,3 +1,7 @@
 flask>=3.0
 ruff>=0.5
+<<<<<<< HEAD
+=======
+anthropic>=0.40   # optional: only needed when an API key is used
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
 pytest>=8.0

@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 """Explanations, recommendations and extra bug hunting. Works with any provider (see providers.py),
 with a local AST-based fallback so the app always works offline."""
 import ast
@@ -11,6 +12,17 @@ from .providers import OLLAMA_DEFAULT_MODEL, OLLAMA_HOST, ollama_models  # noqa:
 
 CHUNK_LINES, CHUNK_OVERLAP, MAX_AI_ISSUES = 150, 15, 60
 SEVERITIES = ("critique", "avertissement", "suggestion")
+=======
+"""Explanations and recommendations. Uses Claude if ANTHROPIC_API_KEY is set,
+otherwise a local AST-based fallback so the app always works offline."""
+import ast
+import json
+import os
+
+from .prompts import SYSTEM_PROMPT, build_user_prompt
+
+DEFAULT_MODEL = os.getenv("REVIEW_MODEL", "claude-sonnet-5-5")
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
 
 RULE_HELP = {
     "AST-LONG": ("Une longue fonction fait trop de choses à la fois.", "Découpez-la en petites fonctions : plus lisible et testable."),
@@ -41,6 +53,7 @@ RULE_HELP = {
     "AST-SHADOW": ("Le nom remplace une fonction native : elle devient inutilisable dans cette portée.", "Choisissez un autre nom (ex. valeurs au lieu de list)."),
     "AST-SWALLOW": ("Ignorer une exception cache les bugs.", "Journalisez l'erreur ou traitez-la explicitement."),
     "AST-RANGELEN": ("range(len(x)) est verbeux et source d'erreurs d'indices.", "Utilisez 'for item in x' ou enumerate()."),
+<<<<<<< HEAD
     "SYNTAX": ("Python ne peut pas lire cette ligne : le programme ne démarre pas tant qu'elle est invalide.",
                "Corrigez la syntaxe : le reste du fichier pourra alors s'exécuter."),
     "AST-ATTR": ("Ce type de donnée n'a pas cette méthode ou cet attribut : le programme s'arrêtera avec une AttributeError.",
@@ -60,6 +73,8 @@ RULE_HELP = {
     "AST-IGNORED": ("Cet appel produit un résultat qui est aussitôt jeté : la ligne n'a aucun effet.",
                     "Stockez le résultat dans une variable ou supprimez la ligne."),
     "IA": ("Problème repéré par la relecture IA du code.", "Corriger ce point évite un comportement incorrect."),
+=======
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
     "F401": ("Un import inutilisé alourdit le fichier.", "Supprimez-le."),
     "F841": ("Variable locale assignée mais jamais lue.", "Supprimez-la ou utilisez-la."),
 }
@@ -105,6 +120,7 @@ def local_recommendations(issues) -> list:
     return recs
 
 
+<<<<<<< HEAD
 def _parse(text: str) -> dict:
     """Parse the model's JSON, tolerating markdown fences and text around the object."""
     text = (text or "").strip()
@@ -178,3 +194,47 @@ def ai_find_issues(eng, code, known):
     if errors and len(errors) == len(chunks):
         return [], errors[0]
     return found[:MAX_AI_ISSUES], None
+=======
+import urllib.request
+
+OLLAMA_HOST = "http://localhost:11434"
+OLLAMA_DEFAULT_MODEL = "llama3.2"
+
+
+def _parse(text: str) -> dict:
+    text = text.strip()
+    if text.startswith("```"):
+        text = text.strip("`").removeprefix("json").strip()
+    data = json.loads(text)
+    for key in ("summary", "explanation", "recommendations"):
+        if key not in data:
+            raise ValueError(f"Réponse IA incomplète : '{key}' manquant")
+    return data
+
+
+def llm_explain(code, issues, level, api_key, model=DEFAULT_MODEL) -> dict:
+    import anthropic  # optional dependency, imported lazily
+    client = anthropic.Anthropic(api_key=api_key)
+    msg = client.messages.create(model=model, max_tokens=4000, system=SYSTEM_PROMPT,
+                                 messages=[{"role": "user", "content": build_user_prompt(code, issues, level)}])
+    return _parse("".join(b.text for b in msg.content if b.type == "text"))
+
+
+def ollama_models(host=OLLAMA_HOST):
+    """Installed Ollama models, or None if the server is unreachable."""
+    try:
+        with urllib.request.urlopen(host.rstrip("/") + "/api/tags", timeout=2) as r:
+            return [m["name"] for m in json.load(r).get("models", [])]
+    except Exception:
+        return None
+
+
+def ollama_explain(code, issues, level, model=OLLAMA_DEFAULT_MODEL, host=OLLAMA_HOST) -> dict:
+    payload = {"model": model, "stream": False, "format": "json", "options": {"temperature": 0.2},
+               "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+                            {"role": "user", "content": build_user_prompt(code, issues, level)}]}
+    req = urllib.request.Request(host.rstrip("/") + "/api/chat", json.dumps(payload).encode(),
+                                 {"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=300) as r:
+        return _parse(json.load(r)["message"]["content"])
+>>>>>>> bf30ece17a6c925cff7460db5955648fccf211a8
